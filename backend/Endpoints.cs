@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Dapper;
 using Npgsql;
@@ -86,6 +88,16 @@ public static class Endpoints
         new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue), DhakaOffset).UtcDateTime;
 
     static string EscapeLike(string s) => s.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+
+    static string IdempotencyFingerprint(Guid studentId, Guid branchId, long amount, string? receivedAt)
+    {
+        var normalizedReceivedAt = string.IsNullOrWhiteSpace(receivedAt)
+            ? "current"
+            : ParseWhen(receivedAt).ToString("O", CultureInfo.InvariantCulture);
+        var input = $"{studentId:N}|{branchId:N}|{amount}|{normalizedReceivedAt}";
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(input));
+        return Convert.ToHexString(bytes);
+    }
 
     static async Task<long> PaidOf(NpgsqlConnection conn, Guid studentId, NpgsqlTransaction? tx = null) =>
         await conn.ExecuteScalarAsync<long>(
@@ -297,6 +309,9 @@ public static class Endpoints
         var key = ctx.Request.Headers["Idempotency-Key"].ToString().Trim();
         if (key.Length > 100) throw ApiException.Bad("Idempotency-Key খুব বড়।");
         string? idem = key.Length == 0 ? null : key;
+        var requestHash = idem is null
+            ? null
+            : IdempotencyFingerprint(studentId, req.BranchId.Value, amount, req.ReceivedAt);
 
         await using var conn = await ds.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
@@ -311,10 +326,24 @@ public static class Endpoints
         // 2) retry of an already-completed request (double click / network retry) -> return the same payment
         if (idem is not null)
         {
-            var existing = await conn.QuerySingleOrDefaultAsync<PaymentOut>(
-                "SELECT id, student_id, branch_id, receipt_no, amount, received_at FROM payments WHERE student_id=@studentId AND idempotency_key=@idem",
-                new { studentId, idem }, tx);
-            if (existing is not null) { existing.Due = due; return Results.Ok(existing); }
+            var existing = await conn.QuerySingleOrDefaultAsync<IdempotentPaymentRow>(
+                "SELECT id, student_id, branch_id, receipt_no, amount, received_at, idempotency_request_hash FROM payments WHERE idempotency_key=@idem",
+                new { idem }, tx);
+            if (existing is not null)
+            {
+                if (!string.Equals(existing.IdempotencyRequestHash, requestHash, StringComparison.Ordinal))
+                    throw ApiException.Conflict("এই Idempotency-Key অন্য payment তথ্যের জন্য ইতিমধ্যে ব্যবহার হয়েছে।");
+                return Results.Ok(new PaymentOut
+                {
+                    Id = existing.Id,
+                    StudentId = existing.StudentId,
+                    BranchId = existing.BranchId,
+                    ReceiptNo = existing.ReceiptNo,
+                    Amount = existing.Amount,
+                    ReceivedAt = existing.ReceivedAt,
+                    Due = due
+                });
+            }
         }
 
         if (amount > due)
@@ -336,10 +365,10 @@ public static class Endpoints
             Amount = amount, ReceivedAt = when ?? DateTime.UtcNow, Due = due - amount
         };
         await conn.ExecuteAsync(@"
-            INSERT INTO payments(id,student_id,branch_id,receipt_no,amount,received_at,idempotency_key)
-            VALUES(@Id,@StudentId,@BranchId,@ReceiptNo,@Amount,@ReceivedAt,@idem)", new
+            INSERT INTO payments(id,student_id,branch_id,receipt_no,amount,received_at,idempotency_key,idempotency_request_hash)
+            VALUES(@Id,@StudentId,@BranchId,@ReceiptNo,@Amount,@ReceivedAt,@idem,@requestHash)", new
         {
-            p.Id, p.StudentId, p.BranchId, p.ReceiptNo, p.Amount, p.ReceivedAt, idem
+            p.Id, p.StudentId, p.BranchId, p.ReceiptNo, p.Amount, p.ReceivedAt, idem, requestHash
         }, tx);
         await tx.CommitAsync();
         return Results.Created($"/students/{studentId}", p);

@@ -35,7 +35,7 @@ function PayForm({ student, onDone }) {
     <form onSubmit={submit} className="row">
       <label>অঙ্ক (টাকা)<input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" placeholder={`সর্বোচ্চ ${student.due}`} required /></label>
       <label>টাকা নেওয়ার সময় (ঐচ্ছিক, বাংলাদেশ সময়)<input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
-      <button disabled={busy}>{busy ? 'অপেক্ষা করুন…' : 'টাকা নাও'}</button>
+      <button disabled={busy} aria-busy={busy}>{busy ? 'অপেক্ষা করুন…' : 'টাকা নাও'}</button>
       <div style={{ flexBasis: '100%' }}><ErrorBox error={err} /><OkBox text={ok} /></div>
     </form>
   );
@@ -68,6 +68,7 @@ function ReverseBox({ payment, onClose, onDone }) {
 export default function StudentDetail({ id }) {
   const { data: s, error, loading, reload } = useLoad(() => api(`/students/${id}`), [id]);
   const [revFor, setRevFor] = useState(null);
+  const [printFor, setPrintFor] = useState(null);
   if (error) return <><ErrorBox error={error} /><button onClick={reload}>আবার চেষ্টা করুন</button> <a href="#/students">← তালিকা</a></>;
   if (!s) return <Loading loading={loading} />;
   return (
@@ -101,7 +102,10 @@ export default function StudentDetail({ id }) {
             <tbody>
               {s.payments.map((p) => (
                 <tr key={p.id} className={p.reversedAt ? 'reversed' : ''}>
-                  <td>{p.receiptNo}</td><td>{p.branchName}</td><td className="num">{money(p.amount)}</td><td>{fmtDhaka(p.receivedAt)}</td>
+                  <td>
+                    <span className="receipt-no">{p.receiptNo}</span>
+                    {!p.reversedAt && <button type="button" className="print-button" onClick={() => setPrintFor(p)}>প্রিন্ট</button>}
+                  </td><td>{p.branchName}</td><td className="num">{money(p.amount)}</td><td>{fmtDhaka(p.receivedAt)}</td>
                   <td>{p.reversedAt ? <>Reversed · {fmtDhaka(p.reversedAt)}<br /><span className="muted">কারণ: {p.reversalReason}</span></> : 'সক্রিয়'}</td>
                   <td>{!p.reversedAt && <button onClick={() => setRevFor(p)}>Reverse</button>}</td>
                 </tr>
@@ -110,6 +114,21 @@ export default function StudentDetail({ id }) {
           </table></div>
         )}
       </section>
+      {printFor && (
+        <section className="card print-receipt" aria-label="Printable payment receipt">
+          <h2>Student Fee Receipt</h2>
+          <p><strong>Receipt:</strong> {printFor.receiptNo}</p>
+          <p><strong>Student:</strong> {s.name}</p>
+          <p><strong>Mobile:</strong> {s.mobile}</p>
+          <p><strong>Branch:</strong> {printFor.branchName}</p>
+          <p className="receipt-amount"><strong>Amount:</strong> {money(printFor.amount)}</p>
+          <p><strong>Payment time:</strong> {fmtDhaka(printFor.receivedAt)}</p>
+          <div className="row no-print">
+            <button type="button" onClick={() => window.print()}>প্রিন্ট করুন</button>
+            <button type="button" onClick={() => setPrintFor(null)}>বন্ধ করুন</button>
+          </div>
+        </section>
+      )}
     </>
   );
 }

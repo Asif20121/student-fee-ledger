@@ -57,9 +57,13 @@ CREATE TABLE IF NOT EXISTS payments (
   amount bigint NOT NULL CHECK (amount > 0),
   received_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  idempotency_key text
+  idempotency_key text,
+  idempotency_request_hash text
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_payments_idem ON payments (student_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS idempotency_request_hash text;
+DROP INDEX IF EXISTS ux_payments_idem;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_payments_idem ON payments (idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_payments_student ON payments (student_id);
 CREATE INDEX IF NOT EXISTS ix_payments_branch_received ON payments (branch_id, received_at);
 

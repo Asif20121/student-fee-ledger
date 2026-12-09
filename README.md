@@ -5,7 +5,7 @@ A full-stack student fee management system for educational institutions, built w
 The application supports branch and program setup, student admission, fee calculation, payment collection, receipt generation, payment reversal, daily collection reports, and outstanding due reports.
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="Student Fee Ledger dashboard" width="850" />
+  <img src="docs/screenshots/Setup%20page%20with%20branch%20and%20program..png" alt="Student Fee Ledger setup page" width="850" />
 </p>
 
 <p align="center">
@@ -65,17 +65,13 @@ The application supports branch and program setup, student admission, fee calcul
 
 ## Screenshots
 
-Add genuine screenshots from your running application to `docs/screenshots/`.
-
 | Screen | Screenshot |
 |---|---|
-| Dashboard / Setup | `docs/screenshots/dashboard.png` |
-| Student Admission | `docs/screenshots/admission.png` |
-| Student List | `docs/screenshots/students.png` |
-| Student Details & Payments | `docs/screenshots/student-details.png` |
-| Daily Collections | `docs/screenshots/collections.png` |
-
-> Screenshots are illustrative placeholders until the corresponding image files are added.
+| Setup with branch and program | [docs/screenshots/Setup page with branch and program..png](docs/screenshots/Setup%20page%20with%20branch%20and%20program..png) |
+| Student Admission | [docs/screenshots/Student admission form..png](docs/screenshots/Student%20admission%20form..png) |
+| Student List | [docs/screenshots/Student list with sample records..png](docs/screenshots/Student%20list%20with%20sample%20records..png) |
+| Student Details & Payments | [docs/screenshots/Student details showing payment and receipt history..png](docs/screenshots/Student%20details%20showing%20payment%20and%20receipt%20history..png) |
+| Daily Collections | [docs/screenshots/Daily collection report..png](docs/screenshots/Daily%20collection%20report..png) |
 
 ## Technology Stack
 
@@ -439,7 +435,7 @@ Idempotency-Key: unique-request-key
 
 `receivedAt` is optional. If omitted, the backend uses the current time.
 
-The `Idempotency-Key` header is optional but recommended. Reusing the same key for the same student returns the existing payment instead of creating another receipt.
+The `Idempotency-Key` header is optional but recommended. Reusing the same key with the same payment data returns the existing payment instead of creating another receipt. Reusing it with different student, branch, amount, or payment-time data returns HTTP 409.
 
 ### Payment Reversal
 
@@ -549,6 +545,23 @@ Financial calculations, payment records, receipt counters, and concurrency contr
 
 For additional design details, see [DECISIONS.md](DECISIONS.md).
 
+## Automated Testing
+
+An xUnit/PostgreSQL integration test project is located in:
+
+```text
+backend.tests/
+```
+
+Run it with:
+
+```bash
+dotnet restore backend.tests/Ledger.Api.Tests.csproj
+dotnet test backend.tests/Ledger.Api.Tests.csproj
+```
+
+The test project uses Testcontainers for PostgreSQL. Docker must be available to run it.
+
 ## Load Testing
 
 A load-test script is included:
@@ -571,13 +584,12 @@ The script reports request status counts and throughput, and checks payment-rela
 
 A non-zero exit code indicates that an invariant check failed.
 
-> Add actual load-test output here after running the script. Do not report estimated performance figures as measured results.
+Actual load-test results must be recorded only after running the script against a working local or Docker deployment.
 
 ## Known Limitations
 
 - No authentication or role-based access control is implemented; the setup endpoints are not protected by login.
-- Automated unit and integration test suites have not been added.
-- The load-test script provides additional invariant checks but does not replace a comprehensive automated test suite.
+- Testcontainers and Docker availability are required for the PostgreSQL integration suite.
 - Receipt allocation is serialized within each branch to preserve gapless receipt numbering.
 
 ## Author

@@ -36,7 +36,7 @@ export default function Collections() {
         <h2>দৈনিক collection {branch && <span className="muted">· {branch.name}</span>}</h2>
         <div className="row">
           <label>তারিখ (বাংলাদেশ সময়ের দিন)<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-          <button onClick={reload}>Refresh</button>
+          <button type="button" onClick={reload}>Refresh</button>
         </div>
         <Loading loading={loading} /><ErrorBox error={error} />
         {!branch && <p className="muted">Branch বাছাই করুন।</p>}

@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Build output
+bin/
+obj/
+dist/
+
+# Local environment
+.env
+.env.local
+.env.*.local
+
+# Logs and temporary files
+*.log
+*.tmp

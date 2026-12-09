@@ -36,7 +36,9 @@ Course-wise discount দেখাতে cumulative পদ্ধতি: i-তম 
 
 ## ৮. Double-click / retry
 - UI: দ্বিগুণ-চাপ আটকাতে `useRef` flag + disabled button।
-- Server: UI প্রতিটা "টাকা নাও" প্রচেষ্টায় `Idempotency-Key` পাঠায় (সফল হলে নতুন key)। একই key আবার এলে একই payment ফেরত (200), নতুন receipt নয়। `UNIQUE(student_id, idempotency_key)` DB-তে (Redis-এ নয়)। Network কেটে গেলে retry-ও নিরাপদ।
+- Server: UI প্রতিটা "টাকা নাও" প্রচেষ্টায় `Idempotency-Key` পাঠায় (সফল হলে নতুন key)। একই key আবার এলে একই payment ফেরত (200), নতুন receipt নয়।
+- একই key অন্য student, branch, amount বা received-at-এর জন্য পুনরায় ব্যবহার করলে 409। Student/branch/amount/normalized received-at থেকে SHA-256 fingerprint তৈরি করা হয় এবং PostgreSQL-এর payment row-তে সংরক্ষিত হয়।
+- Idempotency key Postgres-এ globally unique (`UNIQUE`/partial unique index)। Redis-এ নেই। Network কেটে গেলে retry নিরাপদ।
 - Reversal স্বভাবতই একবার: দ্বিতীয় চাপে 409 ও UI list refresh করে।
 
 ## ৯. অন্যান্য সিদ্ধান্ত

@@ -71,6 +71,12 @@ public class PaymentOut
     public string ReceiptNo { get; set; } = ""; public long Amount { get; set; } public DateTime ReceivedAt { get; set; }
     public long Due { get; set; }
 }
+public class IdempotentPaymentRow
+{
+    public Guid Id { get; set; } public Guid StudentId { get; set; } public Guid BranchId { get; set; }
+    public string ReceiptNo { get; set; } = ""; public long Amount { get; set; } public DateTime ReceivedAt { get; set; }
+    public string IdempotencyRequestHash { get; set; } = "";
+}
 public class ReversalOut
 {
     public Guid PaymentId { get; set; } public string ReceiptNo { get; set; } = ""; public long Amount { get; set; }

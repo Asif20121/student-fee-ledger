@@ -18,7 +18,7 @@ function BranchForm() {
     <section className="card">
       <h2>Branch তৈরি</h2>
       <form onSubmit={submit} className="row">
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Branch-এর নাম" required />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Branch-এর নাম" autoComplete="organization" required />
         <button disabled={busy}>{busy ? 'সংরক্ষণ হচ্ছে…' : 'তৈরি করুন'}</button>
       </form>
       <ErrorBox error={err} /><OkBox text={ok} />

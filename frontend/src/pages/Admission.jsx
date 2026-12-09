@@ -51,7 +51,9 @@ export default function Admission() {
         <Loading loading={loading} /><ErrorBox error={error} />
         <form onSubmit={submit}>
           <label>Student-এর নাম<input value={name} onChange={(e) => setName(e.target.value)} required /></label>
-          <label>মোবাইল<input value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="01XXXXXXXXX" inputMode="tel" required /></label>
+          <label>মোবাইল
+            <input value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="01XXXXXXXXX" inputMode="tel" autoComplete="tel" pattern="(?:\\+?88)?01[3-9][0-9]{8}" title="বাংলাদেশ মোবাইল নম্বর দিন, উদাহরণ: 01712345678" required />
+          </label>
           <label>Program
             <select value={programId} onChange={(e) => { setProgramId(e.target.value); setPicked([]); }} required>
               <option value="">— বাছাই করুন —</option>
@@ -59,10 +61,11 @@ export default function Admission() {
             </select>
           </label>
           {program && (
-            <fieldset><legend>Course (একাধিক বাছাই করা যাবে)</legend>
+            <fieldset><legend>Course (একাধিক বাছাই করা যাবে) <span className="muted">— {picked.length}টি বাছাই করা হয়েছে</span></legend>
               {program.courses.map((c) => (
                 <label key={c.id} className="check">
-                  <input type="checkbox" checked={picked.includes(c.id)} onChange={() => toggle(c.id)} /> {c.name} — {money(c.fee)}
+                  <input type="checkbox" checked={picked.includes(c.id)} onChange={() => toggle(c.id)} />
+                  <span><b>{c.name}</b><small>{money(c.fee)}</small></span>
                 </label>
               ))}
             </fieldset>
@@ -71,7 +74,7 @@ export default function Admission() {
           {picked.length > 0 && (
             <p className="muted">মোট fee {money(total)}{pv && <> · discount ≈ {money(pv.discount)} · payable ≈ {money(pv.payable)}</>} (চূড়ান্ত হিসাব save করার পর দেখাবে)</p>
           )}
-          <button disabled={busy}>{busy ? 'সংরক্ষণ হচ্ছে…' : 'ভর্তি করুন'}</button>
+          <button disabled={busy} aria-busy={busy}>{busy ? 'সংরক্ষণ হচ্ছে…' : 'ভর্তি করুন'}</button>
         </form>
         <ErrorBox error={err} />
       </section>

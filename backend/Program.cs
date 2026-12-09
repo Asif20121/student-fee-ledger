@@ -85,3 +85,5 @@ app.UseStatusCodePages(async c =>
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 Endpoints.Map(app);
 app.Run();
+
+public partial class Program;
