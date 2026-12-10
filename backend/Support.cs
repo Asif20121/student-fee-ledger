@@ -18,12 +18,15 @@ public record CreateBranchReq(string? Name);
 public record CourseReq(string? Name, long? Fee);
 public record CreateProgramReq(string? Name, List<CourseReq>? Courses);
 public record UpdateFeeReq(long? Fee);
+public record UpdateCourseReq(string? Name, long? Fee);
+public record RenameProgramReq(string? Name);
 public record AdmitReq(string? Name, string? Mobile, Guid? BranchId, Guid? ProgramId, List<Guid>? CourseIds, decimal? DiscountPercent);
 public record PaymentReq(Guid? BranchId, long? Amount, string? ReceivedAt);
 public record ReversalReq(string? Reason);
 
 // ---------- response / row shapes ----------
 public class BranchDto { public Guid Id { get; set; } public int Code { get; set; } public string Name { get; set; } = ""; }
+public class CourseDelInfo { public Guid ProgramId { get; set; } public bool Used { get; set; } public int Active { get; set; } }
 public class CourseDto { public Guid Id { get; set; } public string Name { get; set; } = ""; public long Fee { get; set; } }
 public class ProgramDto { public Guid Id { get; set; } public string Name { get; set; } = ""; public List<CourseDto> Courses { get; set; } = new(); }
 public class FlatCourseRow

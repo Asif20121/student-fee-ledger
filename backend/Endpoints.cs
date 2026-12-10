@@ -23,7 +23,11 @@ public static class Endpoints
         app.MapGet("/branches", ListBranches);
         app.MapPost("/programs", CreateProgram);
         app.MapGet("/programs", ListPrograms);
-        app.MapPatch("/courses/{courseId:guid}", UpdateFee);
+        app.MapPatch("/courses/{courseId:guid}", UpdateCourse);
+        app.MapDelete("/courses/{courseId:guid}", DeleteCourse);
+        app.MapPost("/programs/{programId:guid}/courses", AddCourse);
+        app.MapPatch("/programs/{programId:guid}", RenameProgram);
+        app.MapDelete("/programs/{programId:guid}", DeleteProgram);
         app.MapPost("/students", Admit);
         app.MapGet("/students", ListStudents);
         app.MapGet("/students/{studentId:guid}", GetStudent);
@@ -167,6 +171,7 @@ public static class Endpoints
             var rows = await conn.QueryAsync<FlatCourseRow>(@"
                 SELECT p.id AS program_id, p.name AS program_name, c.id AS course_id, c.name AS course_name, c.fee
                 FROM programs p JOIN courses c ON c.program_id = p.id
+                WHERE NOT p.archived AND NOT c.archived
                 ORDER BY p.created_at DESC, p.id, c.position, c.name");
             var result = new List<ProgramDto>();
             foreach (var r in rows)
@@ -184,16 +189,88 @@ public static class Endpoints
         return Results.Ok(list);
     }
 
-    static async Task<IResult> UpdateFee(Guid courseId, UpdateFeeReq req, NpgsqlDataSource ds, Cache cache)
+    static async Task<IResult> UpdateCourse(Guid courseId, UpdateCourseReq req, NpgsqlDataSource ds, Cache cache)
     {
-        var fee = Fee(req.Fee);
+        if (req.Name is null && req.Fee is null) throw ApiException.Bad("Course-এর নাম বা fee-র অন্তত একটা দিন।");
+        var name = req.Name is null ? null : Clean(req.Name, "Course-এর নাম", 150);
+        long? fee = req.Fee is null ? null : Fee(req.Fee);
         await using var conn = await ds.OpenConnectionAsync();
-        // enrollments hold their own fee snapshot, so existing students are untouched
+        // enrollments hold their own name/fee snapshot, so existing students are untouched
         var c = await conn.QuerySingleOrDefaultAsync<CourseDto>(
-            "UPDATE courses SET fee=@fee WHERE id=@courseId RETURNING id, name, fee", new { fee, courseId });
+            "UPDATE courses SET name = COALESCE(@name, name), fee = COALESCE(@fee, fee) WHERE id=@courseId AND NOT archived RETURNING id, name, fee",
+            new { name, fee, courseId });
         if (c is null) throw ApiException.NotFound("Course পাওয়া যায়নি।");
         await cache.Invalidate("programs:v1");
         return Results.Ok(c);
+    }
+
+    static async Task<IResult> AddCourse(Guid programId, CourseReq req, NpgsqlDataSource ds, Cache cache)
+    {
+        var c = new CourseDto { Id = Guid.NewGuid(), Name = Clean(req.Name, "Course-এর নাম", 150), Fee = Fee(req.Fee) };
+        await using var conn = await ds.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var ok = await conn.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM programs WHERE id=@programId AND NOT archived)", new { programId }, tx);
+        if (!ok) throw ApiException.NotFound("Program পাওয়া যায়নি।");
+        await conn.ExecuteAsync(@"INSERT INTO courses(id,program_id,name,fee,position)
+            VALUES(@Id,@programId,@Name,@Fee,(SELECT COALESCE(MAX(position),-1)+1 FROM courses WHERE program_id=@programId))",
+            new { c.Id, programId, c.Name, c.Fee }, tx);
+        await tx.CommitAsync();
+        await cache.Invalidate("programs:v1");
+        return Results.Created($"/courses/{c.Id}", c);
+    }
+
+    // A course that students are enrolled in can never disappear (their fee snapshot references it):
+    // it is archived instead (hidden from new admissions). An unused course is really deleted.
+    static async Task<IResult> DeleteCourse(Guid courseId, NpgsqlDataSource ds, Cache cache)
+    {
+        await using var conn = await ds.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var info = await conn.QuerySingleOrDefaultAsync<CourseDelInfo>(@"
+            SELECT c.program_id,
+                   EXISTS(SELECT 1 FROM enrollments e WHERE e.course_id = c.id) AS used,
+                   (SELECT COUNT(*) FROM courses x WHERE x.program_id = c.program_id AND NOT x.archived)::int AS active
+            FROM courses c WHERE c.id=@courseId AND NOT c.archived FOR UPDATE OF c", new { courseId }, tx);
+        if (info is null) throw ApiException.NotFound("Course পাওয়া যায়নি।");
+        if (info.Active <= 1) throw ApiException.Rule("Program-এ কমপক্ষে একটা course থাকতে হবে। শেষ course সরাতে চাইলে পুরো program মুছুন।");
+        if (info.Used)
+            await conn.ExecuteAsync("UPDATE courses SET archived=true, name = name || ' [archived ' || substr(id::text,1,8) || ']' WHERE id=@courseId", new { courseId }, tx);
+        else
+            await conn.ExecuteAsync("DELETE FROM courses WHERE id=@courseId", new { courseId }, tx);
+        await tx.CommitAsync();
+        await cache.Invalidate("programs:v1");
+        return Results.Ok(new { id = courseId, archived = info.Used, deleted = !info.Used });
+    }
+
+    static async Task<IResult> RenameProgram(Guid programId, RenameProgramReq req, NpgsqlDataSource ds, Cache cache)
+    {
+        var name = Clean(req.Name, "Program-এর নাম", 150);
+        await using var conn = await ds.OpenConnectionAsync();
+        var n = await conn.ExecuteAsync("UPDATE programs SET name=@name WHERE id=@programId AND NOT archived", new { name, programId });
+        if (n == 0) throw ApiException.NotFound("Program পাওয়া যায়নি।");
+        await cache.Invalidate("programs:v1");
+        return Results.Ok(new { id = programId, name });
+    }
+
+    static async Task<IResult> DeleteProgram(Guid programId, NpgsqlDataSource ds, Cache cache)
+    {
+        await using var conn = await ds.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var exists = await conn.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM programs WHERE id=@programId AND NOT archived)", new { programId }, tx);
+        if (!exists) throw ApiException.NotFound("Program পাওয়া যায়নি।");
+        var used = await conn.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM students WHERE program_id=@programId)", new { programId }, tx);
+        if (used)
+        {
+            await conn.ExecuteAsync("UPDATE courses SET archived=true, name = name || ' [archived ' || substr(id::text,1,8) || ']' WHERE program_id=@programId AND NOT archived", new { programId }, tx);
+            await conn.ExecuteAsync("UPDATE programs SET archived=true, name = name || ' [archived ' || substr(id::text,1,8) || ']' WHERE id=@programId", new { programId }, tx);
+        }
+        else
+        {
+            await conn.ExecuteAsync("DELETE FROM courses WHERE program_id=@programId", new { programId }, tx);
+            await conn.ExecuteAsync("DELETE FROM programs WHERE id=@programId", new { programId }, tx);
+        }
+        await tx.CommitAsync();
+        await cache.Invalidate("programs:v1");
+        return Results.Ok(new { id = programId, archived = used, deleted = !used });
     }
 
     // ------------------------------------------------------------ students
@@ -235,7 +312,7 @@ public static class Endpoints
         await using var conn = await ds.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
         var rows = (await conn.QueryAsync<CourseDto>(
-            "SELECT id, name, fee FROM courses WHERE program_id=@pid AND id = ANY(@ids) ORDER BY position, name",
+            "SELECT id, name, fee FROM courses WHERE program_id=@pid AND id = ANY(@ids) AND NOT archived ORDER BY position, name",
             new { pid = req.ProgramId.Value, ids = ids.ToArray() }, tx)).ToList();
         if (rows.Count != ids.Count) throw ApiException.Rule("বাছাই করা course এই program-এর নয়, অথবা program পাওয়া যায়নি।");
 

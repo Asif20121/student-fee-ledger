@@ -1,6 +1,7 @@
 import { useContext, useState } from 'react';
 import { api } from '../api.js';
 import { BranchCtx } from '../App.jsx';
+import { Tilt } from '../components.jsx';
 import { ErrorBox, Loading } from '../ui.jsx';
 import { fmtDhaka, money, todayDhaka, useLoad } from '../util.js';
 
@@ -42,7 +43,11 @@ export default function Collections() {
         {!branch && <p className="muted">Branch বাছাই করুন।</p>}
         {data && (
           <>
-            <p className="summary">Payment {data.paymentCount}টি = <b>{money(data.totalPayments)}</b> · Reversal {data.reversalCount}টি = <b>{money(data.totalReversals)}</b> · নিট ক্যাশ <b>{money(data.net)}</b></p>
+            <div className="grid3">
+              <Tilt className="stat tone-green"><div className="stat-label">Payment ({data.paymentCount}টি)</div><div className="stat-value">{money(data.totalPayments)}</div></Tilt>
+              <Tilt className="stat tone-red"><div className="stat-label">Reversal ({data.reversalCount}টি)</div><div className="stat-value">− {money(data.totalReversals)}</div></Tilt>
+              <Tilt className="stat tone-blue"><div className="stat-label">নিট ক্যাশ</div><div className="stat-value">{money(data.net)}</div></Tilt>
+            </div>
             <h3>Payment</h3>
             {data.payments.length === 0 ? <p className="muted">এই দিনে কোনো payment নেই।</p> : (
               <div className="scroll"><table><thead><tr><th>Receipt</th><th>Student</th><th>মোবাইল</th><th>সময়</th><th className="num">অঙ্ক</th></tr></thead>

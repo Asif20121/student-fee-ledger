@@ -42,3 +42,21 @@ export function useLoad(fn, deps) {
   useEffect(() => { run(); }, [run]);
   return { ...s, reload: run };
 }
+
+export function lastDays(n) {
+  const base = new Date(todayDhaka() + 'T00:00:00Z');
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(base); d.setUTCDate(d.getUTCDate() - (n - 1 - i)); return d.toISOString().slice(0, 10);
+  });
+}
+export const initials = (name = '') => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || '?';
+export const dueStatus = (s) => (s.due <= 0 ? ['clear', 'পরিশোধিত'] : s.totalPaid > 0 ? ['partial', 'আংশিক'] : ['unpaid', 'বাকি']);
+
+// GET /students answers either a paged object or (older backend) a plain array: accept both
+export function normStudents(res) {
+  if (Array.isArray(res)) {
+    const sum = (k) => res.reduce((a, r) => a + r[k], 0);
+    return { items: res, total: res.length, page: 1, pageSize: res.length || 1, totalPayable: sum('totalPayable'), totalPaid: sum('totalPaid'), totalDue: sum('due') };
+  }
+  return res;
+}

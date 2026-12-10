@@ -341,7 +341,11 @@ Content-Type: application/json
 |---|---|---|
 | POST | `/programs` | Create a program with courses |
 | GET | `/programs` | List programs and courses |
-| PATCH | `/courses/{courseId}` | Update a course fee |
+| PATCH | `/courses/{courseId}` | Update a course name and/or fee (`{name?, fee?}`); existing students are unaffected |
+| DELETE | `/courses/{courseId}` | Delete an unused course, or archive it if students are enrolled (the last active course of a program cannot be removed) |
+| POST | `/programs/{programId}/courses` | Add a course to an existing program (`{name, fee}`) |
+| PATCH | `/programs/{programId}` | Rename a program (`{name}`) |
+| DELETE | `/programs/{programId}` | Delete an unused program, or archive it if students are enrolled |
 
 Create program:
 

@@ -23,6 +23,9 @@ CREATE TABLE IF NOT EXISTS courses (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_courses_program_name ON courses (program_id, lower(name));
 
+ALTER TABLE programs ADD COLUMN IF NOT EXISTS archived boolean NOT NULL DEFAULT false;
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS archived boolean NOT NULL DEFAULT false;
+
 CREATE TABLE IF NOT EXISTS students (
   id uuid PRIMARY KEY,
   name text NOT NULL,
@@ -82,12 +85,20 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS trg_payments_immutable ON payments;
-CREATE TRIGGER trg_payments_immutable BEFORE UPDATE OR DELETE ON payments
-  FOR EACH ROW EXECUTE FUNCTION forbid_mutation();
-DROP TRIGGER IF EXISTS trg_reversals_immutable ON payment_reversals;
-CREATE TRIGGER trg_reversals_immutable BEFORE UPDATE OR DELETE ON payment_reversals
-  FOR EACH ROW EXECUTE FUNCTION forbid_mutation();
-DROP TRIGGER IF EXISTS trg_enrollments_immutable ON enrollments;
-CREATE TRIGGER trg_enrollments_immutable BEFORE UPDATE OR DELETE ON enrollments
-  FOR EACH ROW EXECUTE FUNCTION forbid_mutation();
+-- created only if missing (never dropped), so no running instance can mutate payments while a new one starts
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_payments_immutable') THEN
+    CREATE TRIGGER trg_payments_immutable BEFORE UPDATE OR DELETE ON payments
+      FOR EACH ROW EXECUTE FUNCTION forbid_mutation();
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_reversals_immutable') THEN
+    CREATE TRIGGER trg_reversals_immutable BEFORE UPDATE OR DELETE ON payment_reversals
+      FOR EACH ROW EXECUTE FUNCTION forbid_mutation();
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_enrollments_immutable') THEN
+    CREATE TRIGGER trg_enrollments_immutable BEFORE UPDATE OR DELETE ON enrollments
+      FOR EACH ROW EXECUTE FUNCTION forbid_mutation();
+  END IF;
+END
+$$;
