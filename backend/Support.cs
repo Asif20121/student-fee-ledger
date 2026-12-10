@@ -157,3 +157,24 @@ public sealed class Cache
         catch (Exception e) { Console.Error.WriteLine($"cache invalidate failed: {e.Message}"); }
     }
 }
+
+/// Shows the optional Idempotency-Key header on POST /students/{id}/payments in Swagger UI.
+public sealed class IdempotencyHeaderFilter : Swashbuckle.AspNetCore.SwaggerGen.IOperationFilter
+{
+    public void Apply(Microsoft.OpenApi.Models.OpenApiOperation operation, Swashbuckle.AspNetCore.SwaggerGen.OperationFilterContext context)
+    {
+        var path = context.ApiDescription.RelativePath ?? "";
+        if (context.ApiDescription.HttpMethod == "POST" && path.EndsWith("/payments"))
+        {
+            operation.Parameters ??= new List<Microsoft.OpenApi.Models.OpenApiParameter>();
+            operation.Parameters.Add(new Microsoft.OpenApi.Models.OpenApiParameter
+            {
+                Name = "Idempotency-Key",
+                In = Microsoft.OpenApi.Models.ParameterLocation.Header,
+                Required = false,
+                Description = "Any unique text (e.g. a UUID). Sending the same key again with the same body returns the same payment; with a different body it returns 409.",
+                Schema = new Microsoft.OpenApi.Models.OpenApiSchema { Type = "string" }
+            });
+        }
+    }
+}

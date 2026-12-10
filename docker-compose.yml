@@ -7,5 +7,15 @@ services:
   redis:
     image: redis:7
     ports: ["6379:6379"]
+  # optional: run the API itself in Docker ->  docker compose --profile full up -d --build
+  api:
+    profiles: ["full"]
+    build: ./backend
+    environment:
+      POSTGRES_CONNECTION: "Host=postgres;Port=5432;Database=ledger;Username=ledger;Password=ledger"
+      REDIS_CONNECTION: "redis:6379"
+      CORS_ORIGINS: "http://localhost:5173,http://localhost:4173"
+    ports: ["8080:8080"]
+    depends_on: [postgres, redis]
 volumes:
   pgdata:

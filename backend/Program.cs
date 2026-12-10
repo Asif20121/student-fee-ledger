@@ -23,6 +23,17 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     p.AllowAnyHeader().AllowAnyMethod();
 }));
 
+var swaggerOn = !string.Equals(Environment.GetEnvironmentVariable("ENABLE_SWAGGER"), "false", StringComparison.OrdinalIgnoreCase);
+if (swaggerOn)
+{
+    builder.Services.AddEndpointsApiExplorer();
+    builder.Services.AddSwaggerGen(o =>
+    {
+        o.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo { Title = "Student Fee & Due Ledger API", Version = "v1" });
+        o.OperationFilter<IdempotencyHeaderFilter>();
+    });
+}
+
 var app = builder.Build();
 
 // ---- schema (safe with several instances starting together: advisory lock) ----
@@ -45,6 +56,12 @@ for (var attempt = 1; ; attempt++)
 }
 
 app.UseCors();
+if (swaggerOn)
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(o => o.SwaggerEndpoint("/swagger/v1/swagger.json", "Fee Ledger API v1"));
+    app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
+}
 
 app.Use(async (ctx, next) =>
 {
