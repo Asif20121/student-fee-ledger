@@ -301,6 +301,8 @@ flowchart TD
 
 ## API Documentation
 
+**Try every endpoint in the browser (Swagger UI):** start the backend (`dotnet run` in `backend/`, or `docker compose --profile full up -d --build` to run the API in Docker) and open <http://localhost:8080/swagger>. Use *Try it out* on any endpoint. Set `ENABLE_SWAGGER=false` to turn it off. Use either `dotnet run` or the Docker `api` service, not both (both use port 8080).
+
 Base URL:
 
 ```text
